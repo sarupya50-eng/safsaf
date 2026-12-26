@@ -12,7 +12,7 @@ jobs:
       - uses: actions/checkout@v5
 
       - name: Unzip mod source
-        run: unzip -o CrowSplash.zip -d mod-src
+        run: unzip -o CrowSplash-menu.zip -d mod-src
 
       - uses: actions/setup-java@v5
         with:
