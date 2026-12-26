@@ -27,8 +27,8 @@ jobs:
         working-directory: mod-src/crowsplash
         run: gradle build
 
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@v7
         with:
-          name: crowsplash
           path: mod-src/crowsplash/build/libs/*.jar
+          archive: false
           if-no-files-found: error
