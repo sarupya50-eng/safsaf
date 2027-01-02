@@ -18,6 +18,26 @@ jobs:
         working-directory: crowsplash
         run: |
           sed -i '0,/^public class CrowMenuScreen.*{/s//&\n    static { org.spongepowered.asm.mixin.MixinEnvironment.getCurrentEnvironment().audit(); System.out.println("CROW AUDIT DONE"); }/' src/main/java/dev/crow/splash/CrowMenuScreen.java
+      - name: Act like another fullbright mod, with ours switched on (test copy only)
+        working-directory: crowsplash
+        run: |
+          cat > src/main/java/dev/crow/splash/mixin/OtherFullbrightTestMixin.java <<'JAVA'
+          package dev.crow.splash.mixin;
+          import net.minecraft.client.option.GameOptions;
+          import net.minecraft.client.option.SimpleOption;
+          import org.spongepowered.asm.mixin.*;
+          import org.spongepowered.asm.mixin.injection.*;
+          import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+          @Mixin(GameOptions.class)
+          public abstract class OtherFullbrightTestMixin {
+              @Shadow @Final private SimpleOption<Double> gamma;
+              @Inject(method = "getGamma", at = @At("HEAD"))
+              private void test$gamma(CallbackInfoReturnable<SimpleOption<Double>> cir) { gamma.getValue(); }
+          }
+          JAVA
+          sed -i 's/"GammaAccessor"\]/"GammaAccessor", "OtherFullbrightTestMixin"]/' src/main/resources/*.mixins.json
+          grep -q OtherFullbrightTestMixin src/main/resources/*.mixins.json
+          mkdir -p run/config && echo "FULLBRIGHT.on=true" > run/config/crowclient.properties
       - name: Run the client for a while
         working-directory: crowsplash
         run: |
