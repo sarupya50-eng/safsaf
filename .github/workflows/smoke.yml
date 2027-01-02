@@ -38,15 +38,92 @@ jobs:
           sed -i 's/"GammaAccessor"\]/"GammaAccessor", "OtherFullbrightTestMixin"]/' src/main/resources/*.mixins.json
           grep -q OtherFullbrightTestMixin src/main/resources/*.mixins.json
           mkdir -p run/config && echo "FULLBRIGHT.on=true" > run/config/crowclient.properties
+      - name: Join a server and open a world, taking pictures (test copy only)
+        working-directory: crowsplash
+        run: |
+          mkdir -p run/config run/shots
+          printf '%s\n' 'skin=Red Frost.png' CAPE.owned=true CAPE.worn=true HEADPHONES.owned=true HEADPHONES.worn=true WINGS.owned=true WINGS.worn=true > run/config/crowclient-looks.properties
+          cat > src/main/java/dev/crow/splash/mixin/WalkTestMixin.java <<'JAVA'
+          package dev.crow.splash.mixin;
+          import dev.crow.splash.CrowCreateScreen;
+          import dev.crow.splash.CrowMenuScreen;
+          import net.minecraft.client.MinecraftClient;
+          import net.minecraft.client.gui.screen.multiplayer.ConnectScreen;
+          import net.minecraft.client.network.ServerAddress;
+          import net.minecraft.client.network.ServerInfo;
+          import net.minecraft.client.option.Perspective;
+          import net.minecraft.client.util.ScreenshotRecorder;
+          import org.spongepowered.asm.mixin.*;
+          import org.spongepowered.asm.mixin.injection.*;
+          import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+          @Mixin(MinecraftClient.class)
+          public abstract class WalkTestMixin {
+              @Unique private int test$step, test$ticks;
+              @Unique private static void test$shot(MinecraftClient c, String name) {
+                  ScreenshotRecorder.takeScreenshot(c.getFramebuffer(), image -> {
+                      try { image.writeTo(c.runDirectory.toPath().resolve("shots/" + name + ".png")); }
+                      catch (java.io.IOException e) { e.printStackTrace(); }
+                      image.close();
+                      System.out.println("CROW SHOT " + name);
+                  });
+              }
+              @Inject(method = "tick", at = @At("TAIL"))
+              private void test$walk(CallbackInfo ci) {
+                  MinecraftClient c = (MinecraftClient) (Object) this;
+                  if (c.getOverlay() != null) return;
+                  test$ticks++;
+                  if (test$step == 0 && c.currentScreen instanceof CrowMenuScreen && test$ticks > 60) {
+                      ConnectScreen.connect(c.currentScreen, c, ServerAddress.parse("127.0.0.1:25599"),
+                              new ServerInfo("test", "127.0.0.1:25599", ServerInfo.ServerType.OTHER), false, null);
+                      test$step = 1; test$ticks = 0;
+                  } else if (test$step == 1) {
+                      if (test$ticks == 10) test$shot(c, "join1");
+                      if (test$ticks == 60) test$shot(c, "join2");
+                      if (test$ticks == 200) { c.setScreen(new CrowCreateScreen(null)); test$step = 2; test$ticks = 0; }
+                  } else if (test$step == 2 && test$ticks == 80) {
+                      try {
+                          java.lang.reflect.Method m = CrowCreateScreen.class.getDeclaredMethod("create");
+                          m.setAccessible(true);
+                          m.invoke(c.currentScreen);
+                      } catch (ReflectiveOperationException e) { throw new RuntimeException(e); }
+                      test$step = 3; test$ticks = 0;
+                  } else if (test$step == 3 && c.world != null && c.player != null && c.currentScreen == null) {
+                      test$step = 4; test$ticks = 0;
+                      c.options.setPerspective(Perspective.THIRD_PERSON_BACK);
+                  } else if (test$step == 4) {
+                      if (test$ticks == 100) test$shot(c, "back");
+                      if (test$ticks == 120) c.options.setPerspective(Perspective.THIRD_PERSON_FRONT);
+                      if (test$ticks == 160) test$shot(c, "front");
+                      if (test$ticks == 200) { System.out.println("CROW WALK DONE"); c.scheduleStop(); }
+                  }
+              }
+          }
+          JAVA
+          sed -i 's/"OtherFullbrightTestMixin"\]/"OtherFullbrightTestMixin", "WalkTestMixin"]/' src/main/resources/*.mixins.json
+          grep -q WalkTestMixin src/main/resources/*.mixins.json
       - name: Run the client for a while
         working-directory: crowsplash
         run: |
-          mkdir -p run && echo "onboardAccessibility:false" > run/options.txt
+          mkdir -p run && printf '%s\n' onboardAccessibility:false pauseOnLostFocus:false renderDistance:4 > run/options.txt
+          python3 -c "
+          import socket,time
+          s=socket.socket(); s.bind(('127.0.0.1',25599)); s.listen()
+          while True:
+              c,_=s.accept(); time.sleep(7); c.close()
+          " &
           grep -q "CROW AUDIT DONE" src/main/java/dev/crow/splash/CrowMenuScreen.java
-          LIBGL_ALWAYS_SOFTWARE=1 timeout 300 xvfb-run -a -s "-screen 0 1280x720x24" gradle runClient --no-daemon > ../game.log 2>&1 || true
+          LIBGL_ALWAYS_SOFTWARE=1 timeout 480 xvfb-run -a -s "-screen 0 1280x720x24" gradle runClient --no-daemon > ../game.log 2>&1 || true
+      - name: Print the pictures
+        run: |
+          for f in crowsplash/run/shots/*.png; do
+            [ -f "$f" ] || continue
+            convert "$f" -resize 640x -quality 60 /tmp/s.jpg
+            echo "PICTURE $(basename "$f" .png)"; base64 -w 1000 /tmp/s.jpg | sed 's/^/B64 /'
+          done
       - name: Show problems
         run: |
           grep -nE -A25 'Description:|Exception|Mixin.*(fail|error)|Crash' game.log | head -150 || true
           grep -nE 'CROW AUDIT|crowsplash|dev\.crow|Mixin' game.log | head -30 || true
           grep -q 'CROW AUDIT DONE' game.log
+          grep -q 'CROW WALK DONE' game.log
           ! grep -qE 'Game crashed|Minecraft has crashed|MixinApplyError|InvalidInjectionException|Crash Report' game.log
