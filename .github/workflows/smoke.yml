@@ -1,0 +1,26 @@
+name: Start the game
+on:
+  push:
+  workflow_dispatch:
+jobs:
+  start:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: 21 }
+      - uses: gradle/actions/setup-gradle@v5
+        with: { gradle-version: "9.2.1" }
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq xvfb libgl1-mesa-dri
+      - run: unzip -q CrowSplash-menu.zip
+      - name: Run the client for a while
+        working-directory: crowsplash
+        run: |
+          LIBGL_ALWAYS_SOFTWARE=1 timeout 420 xvfb-run -a -s "-screen 0 1280x720x24" gradle runClient --no-daemon > ../game.log 2>&1 || true
+      - name: Show problems
+        run: |
+          grep -nE -A25 'Description:|Exception|Mixin.*(fail|error)|Crash' game.log | head -150 || true
+          grep -nE 'Setting user|OpenAL|Sound engine|Created: .*atlas|crowsplash' game.log | head -30 || true
+          tail -20 game.log
+          ! grep -qE 'Game crashed|Minecraft has crashed|MixinApplyError|InvalidInjectionException|Crash Report' game.log
