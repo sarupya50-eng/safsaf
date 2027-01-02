@@ -84,6 +84,9 @@ jobs:
                       try {
                           java.lang.reflect.Method m = CrowCreateScreen.class.getDeclaredMethod("create");
                           m.setAccessible(true);
+                          java.lang.reflect.Field t = CrowCreateScreen.class.getDeclaredField("type");
+                          t.setAccessible(true);
+                          t.setInt(c.currentScreen, 1);
                           m.invoke(c.currentScreen);
                       } catch (ReflectiveOperationException e) { throw new RuntimeException(e); }
                       test$step = 3; test$ticks = 0;
@@ -104,7 +107,7 @@ jobs:
       - name: Run the client for a while
         working-directory: crowsplash
         run: |
-          mkdir -p run && printf '%s\n' onboardAccessibility:false pauseOnLostFocus:false renderDistance:4 > run/options.txt
+          mkdir -p run && printf '%s\n' onboardAccessibility:false pauseOnLostFocus:false renderDistance:4 fov:-1.0 > run/options.txt
           python3 -c "
           import socket,time
           s=socket.socket(); s.bind(('127.0.0.1',25599)); s.listen()
