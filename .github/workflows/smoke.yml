@@ -21,6 +21,8 @@ jobs:
       - name: Run the client for a while
         working-directory: crowsplash
         run: |
+          mkdir -p run && echo "onboardAccessibility:false" > run/options.txt
+          grep -q "CROW AUDIT DONE" src/main/java/dev/crow/splash/CrowMenuScreen.java
           LIBGL_ALWAYS_SOFTWARE=1 timeout 300 xvfb-run -a -s "-screen 0 1280x720x24" gradle runClient --no-daemon > ../game.log 2>&1 || true
       - name: Show problems
         run: |
