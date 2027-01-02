@@ -115,12 +115,14 @@ jobs:
           LIBGL_ALWAYS_SOFTWARE=1 timeout 480 xvfb-run -a -s "-screen 0 1280x720x24" gradle runClient --no-daemon > ../game.log 2>&1 || true
       - name: Print the pictures
         run: |
+          pip install -q pillow
           for f in crowsplash/run/shots/*.png; do
             [ -f "$f" ] || continue
-            convert "$f" -resize 640x -quality 60 /tmp/s.jpg
+            python3 -c "from PIL import Image; im=Image.open('$f').convert('RGB'); im.thumbnail((640,640)); im.save('/tmp/s.jpg',quality=60)"
             echo "PICTURE $(basename "$f" .png)"; base64 -w 1000 /tmp/s.jpg | sed 's/^/B64 /'
           done
       - name: Show problems
+        if: always()
         run: |
           grep -nE -A25 'Description:|Exception|Mixin.*(fail|error)|Crash' game.log | head -150 || true
           grep -nE 'CROW AUDIT|crowsplash|dev\.crow|Mixin' game.log | head -30 || true
